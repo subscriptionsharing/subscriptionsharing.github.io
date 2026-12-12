@@ -219,7 +219,6 @@ function parseBulk(text) {
 
 function vBulk() {
   const pg = h("select", {}, pages.map((p) => h("option", { value: p.id }, p.title)));
-  const brand = h("select", {}, Object.entries(BRANDS).map(([k, b]) => h("option", { value: k }, b.name)));
   const pw = h("input", { value: DEFAULT_PASSWORD, minlength: 6 });
   const ta = h("textarea", { placeholder: "Paste the list here (emails with “Access expires …” lines)", style: "min-height:200px" });
   const preview = h("div"), log = h("div");
@@ -242,23 +241,23 @@ function vBulk() {
     const say = (t, cls) => log.append(h("div", { class: cls || "muted" }, t));
     for (const r of rows) {
       try {
-        let uid, made = false, bk = brand.value;
+        let uid, made = false;
         try {
           const c = await A.createUserWithEmailAndPassword(creatorAuth(), r.email, pw.value);
           uid = c.user.uid; made = true;
           await A.signOut(creatorAuth());
-          await F.setDoc(F.doc(db, "users", uid), { email: r.email, name: "", brand: brand.value, needsPwChange: true, createdAt: F.serverTimestamp() });
+          await F.setDoc(F.doc(db, "users", uid), { email: r.email, name: "", needsPwChange: true, createdAt: F.serverTimestamp() });
         } catch (x) {
           if (x.code !== "auth/email-already-in-use") throw x;
           const q = await F.getDocs(F.query(F.collection(db, "users"), F.where("email", "==", r.email)));
           if (q.empty) { say(`⚠ ${r.email}: has an account that is not in your list (skipped).`, "err"); continue; }
-          uid = q.docs[0].id; bk = q.docs[0].data().brand || bk;
+          uid = q.docs[0].id;
         }
         await setExpiry(uid, r.email, p.id, p.title, r.date);
         let note = "";
         if (mailChk.checked) {
           if (!mailReady()) note = ", email not sent (service not set up)";
-          else { const er = await sendWelcome({ email: r.email, brandKey: bk, products: [{ title: p.title, date: r.date }], password: made ? pw.value : "", bulk: true }); note = er ? ", EMAIL FAILED: " + er : ", email sent ✓"; }
+          else { const er = await sendWelcome({ email: r.email, brandKey: "", products: [{ title: p.title, date: r.date }], password: made ? pw.value : "", bulk: true }); note = er ? ", EMAIL FAILED: " + er : ", email sent ✓"; }
         }
         say(`✓ ${r.email}: ${made ? "new account" : "existing account"}, access until ${fmt(r.date)}${note}`, "okmsg");
       } catch (x) { say(`✗ ${r.email}: ${x.message.replace("Firebase: ", "")}`, "err"); }
@@ -271,7 +270,6 @@ function vBulk() {
     h("h2", {}, "Add many customers at once"),
     h("p", { class: "muted" }, "Pick the product, paste the list, check the preview. New emails get an account with the password below; existing customers keep their account and only get this product's access date."),
     h("label", { class: "muted" }, "Product"), pg,
-    h("label", { class: "muted" }, "Business (for new accounts only)"), brand,
     h("label", { class: "muted" }, "Password for new accounts"), pw,
     ta, preview,
     h("label", { class: "muted" }, mailChk, " Send each customer a welcome email (product, link, login)"),
