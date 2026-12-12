@@ -1,6 +1,6 @@
 import { auth, db, A, F } from "./firebase.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { BRANDS, DEFAULT_PASSWORD, firebaseConfig, MAIL } from "./config.js";
+import { BRANDS, DEFAULT_PASSWORD, firebaseConfig, MAIL, PRODUCT_LIST } from "./config.js";
 import { createEditor, sanitize, legacyToHtml } from "./richtext.js";
 import { h, DAY, daysLeft, fmt, status, DURATIONS } from "./ui.js";
 
@@ -81,37 +81,42 @@ const mailReady = () => !!MAIL.scriptUrl;
 async function sendWelcome({ email, brandKey, products, password }) {
   const b = BRANDS[brandKey] || BRANDS.study;
   const link = location.href.replace(/admin\.html.*$/, "");
-  const list = products.map((p) => `• ${p.title} (access until ${fmt(p.date)})`).join("\n");
-  const message =
-`Hello,
-
-Thank you for choosing ${b.name}. Your access is ready.
-
-What you purchased:
-${list}
-
-How to get in:
-1. Open this link: ${link}
-2. Log in with
-   Email: ${email}
-   Password: ${password || "your current password (the one you already use on our site)"}
-3. On the page, press “Open” next to your product to see its login details.
-${password ? "4. Please change your password from the “Change password” box on the page.\n" : ""}
-IMPORTANT: our old system (access through Google Drive) will not be continued anymore. From now on, everything is on this website only.
-
-Each product works until the date written above. You can see the days left on your page.
-Please don't share your login. Shared accounts are suspended without a refund.
-
-To renew or buy more, message us:
-WhatsApp: ${b.whatsapp}
-Facebook: ${b.facebook}
-
-${b.name}`;
+  const pwText = password ? password + "  (this is your starting password; you can change it after logging in)"
+    : `${DEFAULT_PASSWORD}  (starting password; if you already changed it, use your own)`;
+  const important = "IMPORTANT: our old system (access through Google Drive) will not be continued anymore. From now on, everything is on this website only.";
+  const lines = [
+    "Hello,", "",
+    `Thank you for choosing ${b.name}. Your access is ready.`, "",
+    "What you purchased:",
+    ...products.map((p) => `• ${p.title} (access until ${fmt(p.date)})`), "",
+    "How to get in:",
+    `1. Open this link: ${link}`,
+    "2. Log in with",
+    `   Email: ${email}`,
+    `   Password: ${pwText}`,
+    "3. On the page, press “Open” next to your product to see its login details.",
+    "4. You can change your password from the “Change password” box on the page.", "",
+    "@@" + important, "",
+    "Each product works until the date written above. You can see the days left on your page.",
+    "Please don't share your login. Shared accounts are suspended without a refund.", "",
+    "To renew or buy more, message us:",
+    `WhatsApp: ${b.whatsapp}`,
+    `Facebook: ${b.facebook}`, "",
+    "Available subscriptions:",
+    ...PRODUCT_LIST.map((x) => "• " + x), "",
+    b.name
+  ];
+  const message = lines.map((l) => l.replace(/^@@/, "")).join("\n");
+  const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const html = '<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#111">' +
+    lines.map((l) => l.startsWith("@@")
+      ? `<div style="background:#fff3cd;border-left:4px solid #e0a800;padding:10px 12px;margin:6px 0;font-weight:bold">${esc(l.slice(2))}</div>`
+      : l === "" ? "<br>" : `<div>${esc(l).replace(/^( +)/, (m) => "&nbsp;".repeat(m.length))}</div>`).join("") + "</div>";
   try {
     const token = await auth.currentUser.getIdToken();
     const r = await fetch(MAIL.scriptUrl, {
       method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({ token, to: email, subject: `Your access is ready – ${b.name}`, message, fromName: b.name })
+      body: JSON.stringify({ token, to: email, subject: `Your access is ready – ${b.name}`, message, html, fromName: b.name })
     });
     const j = await r.json();
     return j.ok ? "" : (j.error || "the mail script refused");

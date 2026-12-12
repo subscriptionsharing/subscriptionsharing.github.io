@@ -35,3 +35,10 @@ export const DEFAULT_PASSWORD = "123456";
 export const MAIL = {
   scriptUrl: "https://script.google.com/macros/s/AKfycbwCOjDpvSH-eD0RVbs_0iI66lzd4Yef8ed1cLuWXsD5uNg65jJA1aqRnugW7gknpARW/exec"
 };
+
+// Shown at the end of every welcome email. Edit freely.
+export const PRODUCT_LIST = [
+  "Gregmat+ with Prepswift", "Magoosh GRE", "Kaplan GRE",
+  "Practice tests (Manhattan, Kaplan, Princeton)", "Usnews", "Magoosh Admission",
+  "Chatbot Plus", "Testglider", "The New York Times", "Grammarly", "Quillbot", "Turnitin"
+];
