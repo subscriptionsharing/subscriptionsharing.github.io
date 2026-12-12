@@ -10,6 +10,7 @@ $("#reader").addEventListener("click", (e) => { if (e.target === e.currentTarget
 let isAdmin = false;
 
 let user = null, me = {}, pages = [], access = {};
+let noBiz = false;
 let brandKey = DEFAULT_BRAND, BRAND = BRANDS[DEFAULT_BRAND];
 
 function titleFor(name) { $("#brand").textContent = name; document.title = name; }
@@ -36,7 +37,8 @@ async function load() {
   // The business (brand) is set on the customer's account by you in the admin panel
   const us = await F.getDoc(F.doc(db, "users", user.uid));
   me = us.exists() ? us.data() : {};
-  brandKey = BRANDS[me.brand] ? me.brand : DEFAULT_BRAND;
+  noBiz = !BRANDS[me.brand];            // customers moved over from the old system have no business yet
+  brandKey = noBiz ? DEFAULT_BRAND : me.brand;
   BRAND = BRANDS[brandKey];
   titleFor(BRAND.name);
 
@@ -46,11 +48,12 @@ async function load() {
   const ps = await F.getDocs(F.collection(db, "pages"));
   pages = ps.docs.map((d) => ({ id: d.id, ...d.data() }))
     .sort((a, b) => (a.order || 0) - (b.order || 0))
-    .filter((p) => !p.brand || p.brand === "both" || p.brand === brandKey);
+    .filter((p) => noBiz || !p.brand || p.brand === "both" || p.brand === brandKey);
 
   const as = await F.getDocs(F.query(F.collection(db, "access"), F.where("uid", "==", user.uid)));
   access = {};
   as.forEach((d) => { const x = d.data(); access[x.pageId] = x.expiresAt.toDate(); });
+  if (noBiz) pages = pages.filter((p) => access[p.id]);   // only their own products
 }
 
 function niceErr(x) {
@@ -128,7 +131,7 @@ function renderDash() {
           h("div", { class: "muted" }, `${s.k === "expired" ? "Expired on" : "Access until"} ${fmt(access[p.id])}`)),
         h("span", { class: "badge " + s.k }, s.t),
         h("button", { class: "btn sm", disabled: s.k === "expired", onclick: () => openPage(p) }, "Open"));
-    }) : h("p", { class: "muted" }, "You don't have access to any product yet. Contact us below."));
+    }) : h("p", { class: "muted" }, "You don't have access to any product yet."));
 
   const aBtn = "display:inline-block;text-decoration:none;";
   const waLink = (text) => "https://wa.me/" + BRAND.whatsapp.replace(/\D/g, "").replace(/^0/, "880") + (text ? "?text=" + encodeURIComponent(text) : "");
@@ -169,7 +172,7 @@ function renderDash() {
     h("h2", {}, "Change password"),
     h("div", { class: "form-grid" }, np, np2, pmsg, h("button", { class: "btn" }, "Change password")));
 
-  app.replaceChildren(...[alerts, myList, contact, catalog, pwCard].filter(Boolean));
+  app.replaceChildren(...[alerts, myList, noBiz ? null : contact, noBiz ? null : catalog, pwCard].filter(Boolean));
 }
 
 async function openPage(p) {

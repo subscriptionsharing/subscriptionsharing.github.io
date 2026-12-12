@@ -239,7 +239,7 @@ function vBulk() {
     const say = (t, cls) => log.append(h("div", { class: cls || "muted" }, t));
     for (const r of rows) {
       try {
-        let uid, made = false;
+        let uid, made = false, cleared = false;
         try {
           const c = await A.createUserWithEmailAndPassword(creatorAuth(), r.email, pw.value);
           uid = c.user.uid; made = true;
@@ -250,6 +250,7 @@ function vBulk() {
           const q = await F.getDocs(F.query(F.collection(db, "users"), F.where("email", "==", r.email)));
           if (q.empty) { say(`⚠ ${r.email}: has an account that is not in your list (skipped).`, "err"); continue; }
           uid = q.docs[0].id;
+          if (q.docs[0].data().brand) { await F.updateDoc(F.doc(db, "users", uid), { brand: F.deleteField() }); cleared = true; }
         }
         await setExpiry(uid, r.email, p.id, p.title, r.date);
         let note = "";
@@ -257,7 +258,7 @@ function vBulk() {
           if (!mailReady()) note = ", email not sent (service not set up)";
           else { const er = await sendWelcome({ email: r.email, brandKey: "", products: [{ title: p.title, date: r.date }], password: made ? pw.value : "", bulk: true }); note = er ? ", EMAIL FAILED: " + er : ", email sent ✓"; }
         }
-        say(`✓ ${r.email}: ${made ? "new account" : "existing account"}, access until ${fmt(r.date)}${note}`, "okmsg");
+        say(`✓ ${r.email}: ${made ? "new account" : "existing account"}${cleared ? " (business removed)" : ""}, access until ${fmt(r.date)}${note}`, "okmsg");
       } catch (x) { say(`✗ ${r.email}: ${x.message.replace("Firebase: ", "")}`, "err"); }
     }
     go.disabled = false; await loadAll();
