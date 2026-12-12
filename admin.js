@@ -88,8 +88,7 @@ async function sendWelcome({ email, brandKey, products, password, bulk = false }
     "Hello,",
     bulk ? "Thank you. Your access is ready." : `Thank you for choosing ${b.name}. Your access is ready.`,
     ...(bulk ? ["@@" + important] : []), "",
-    "What you purchased:",
-    ...products.map((p) => `• ${p.title} (access until ${fmt(p.date)})`), "",
+    ...(bulk ? [] : ["What you purchased:", ...products.map((p) => `• ${p.title} (access until ${fmt(p.date)})`), ""]),
     "How to get in:",
     `1. Open this link: ${link}`,
     "2. Log in with",
@@ -97,7 +96,8 @@ async function sendWelcome({ email, brandKey, products, password, bulk = false }
     `   Password: ${pwText}`,
     "3. On the page, press “Open” next to your product to see its login details.",
     "4. You can change your password from the “Change password” box on the page.", "",
-    "Each product works until the date written above. You can see the days left on your page.",
+    bulk ? `Your access works until ${fmt(products[0].date)}. You can see the days left on your page.`
+         : "Each product works until the date written above. You can see the days left on your page.",
     "Please don't share your login. Shared accounts are suspended without a refund.", "",
     ...(bulk ? [] : ["To renew or buy more, message us:", `WhatsApp: ${b.whatsapp}`, `Facebook: ${b.facebook}`, ""]),
     "Available subscriptions:",
@@ -114,7 +114,7 @@ async function sendWelcome({ email, brandKey, products, password, bulk = false }
     const token = await auth.currentUser.getIdToken();
     const r = await fetch(MAIL.scriptUrl, {
       method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({ token, to: email, subject: bulk ? `Your access for ${products[0].title} Subscription` : products[0].title, message, html, fromName: bulk ? "" : b.name })
+      body: JSON.stringify({ token, to: email, subject: products[0].title, message, html, fromName: bulk ? "" : b.name })
     });
     const j = await r.json();
     return j.ok ? "" : (j.error || "the mail script refused");
