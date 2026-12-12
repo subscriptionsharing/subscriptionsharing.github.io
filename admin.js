@@ -78,15 +78,16 @@ function render() {
 /* ---- Welcome email (through your Google Workspace) ---- */
 const mailReady = () => !!MAIL.scriptUrl;
 // Returns "" when sent, otherwise a short error text.
-async function sendWelcome({ email, brandKey, products, password }) {
+async function sendWelcome({ email, brandKey, products, password, bulk = false }) {
   const b = BRANDS[brandKey] || BRANDS.study;
   const link = location.href.replace(/admin\.html.*$/, "");
   const pwText = password ? password + "  (this is your starting password; you can change it after logging in)"
     : `${DEFAULT_PASSWORD}  (starting password; if you already changed it, use your own)`;
   const important = "IMPORTANT: our old system (access through Google Drive) will not be continued anymore. From now on, everything is on this website only.";
   const lines = [
-    "Hello,", "",
-    `Thank you for choosing ${b.name}. Your access is ready.`, "",
+    "Hello,",
+    bulk ? "Thank you. Your access is ready." : `Thank you for choosing ${b.name}. Your access is ready.`,
+    ...(bulk ? ["@@" + important] : []), "",
     "What you purchased:",
     ...products.map((p) => `• ${p.title} (access until ${fmt(p.date)})`), "",
     "How to get in:",
@@ -96,15 +97,12 @@ async function sendWelcome({ email, brandKey, products, password }) {
     `   Password: ${pwText}`,
     "3. On the page, press “Open” next to your product to see its login details.",
     "4. You can change your password from the “Change password” box on the page.", "",
-    "@@" + important, "",
     "Each product works until the date written above. You can see the days left on your page.",
     "Please don't share your login. Shared accounts are suspended without a refund.", "",
-    "To renew or buy more, message us:",
-    `WhatsApp: ${b.whatsapp}`,
-    `Facebook: ${b.facebook}`, "",
+    ...(bulk ? [] : ["To renew or buy more, message us:", `WhatsApp: ${b.whatsapp}`, `Facebook: ${b.facebook}`, ""]),
     "Available subscriptions:",
-    ...PRODUCT_LIST.map((x) => "• " + x), "",
-    b.name
+    ...PRODUCT_LIST.map((x) => "• " + x),
+    ...(bulk ? [] : ["", b.name])
   ];
   const message = lines.map((l) => l.replace(/^@@/, "")).join("\n");
   const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -116,7 +114,7 @@ async function sendWelcome({ email, brandKey, products, password }) {
     const token = await auth.currentUser.getIdToken();
     const r = await fetch(MAIL.scriptUrl, {
       method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({ token, to: email, subject: `Your access is ready – ${b.name}`, message, html, fromName: b.name })
+      body: JSON.stringify({ token, to: email, subject: bulk ? `Your access for ${products[0].title} Subscription` : products[0].title, message, html, fromName: bulk ? "" : b.name })
     });
     const j = await r.json();
     return j.ok ? "" : (j.error || "the mail script refused");
@@ -260,7 +258,7 @@ function vBulk() {
         let note = "";
         if (mailChk.checked) {
           if (!mailReady()) note = ", email not sent (service not set up)";
-          else { const er = await sendWelcome({ email: r.email, brandKey: bk, products: [{ title: p.title, date: r.date }], password: made ? pw.value : "" }); note = er ? ", EMAIL FAILED: " + er : ", email sent ✓"; }
+          else { const er = await sendWelcome({ email: r.email, brandKey: bk, products: [{ title: p.title, date: r.date }], password: made ? pw.value : "", bulk: true }); note = er ? ", EMAIL FAILED: " + er : ", email sent ✓"; }
         }
         say(`✓ ${r.email}: ${made ? "new account" : "existing account"}, access until ${fmt(r.date)}${note}`, "okmsg");
       } catch (x) { say(`✗ ${r.email}: ${x.message.replace("Firebase: ", "")}`, "err"); }
@@ -344,6 +342,7 @@ function vGrant() {
   const days = h("select", {}, DURATIONS.map(([d, l]) => h("option", { value: d }, l)));
   const until = h("input", { type: "date" });
   const msg = h("p", { class: "muted" });
+  const mailChk = h("input", { type: "checkbox", checked: true });
   return h("form", { class: "card form-grid", onsubmit: async (e) => {
     e.preventDefault(); msg.className = "err"; msg.textContent = "";
     const q = await F.getDocs(F.query(F.collection(db, "users"), F.where("email", "==", email.value.trim().toLowerCase())));
@@ -351,9 +350,19 @@ function vGrant() {
     const p = pages.find((x) => x.id === pg.value);
     if (until.value) await setExpiry(q.docs[0].id, q.docs[0].data().email, p.id, p.title, endOfDay(until.value));
     else await grant(q.docs[0].id, q.docs[0].data().email, [{ pageId: p.id, title: p.title, days: +days.value }]);
-    await loadAll(); msg.className = "okmsg"; msg.textContent = "Access added."; 
+    await loadAll(); msg.className = "okmsg"; msg.textContent = "Access added.";
+    if (mailChk.checked) {
+      if (!mailReady()) msg.textContent += " (Email not sent: email service is not set up yet.)";
+      else {
+        const u = q.docs[0].data();
+        const acc = accessList.find((x) => x.id === q.docs[0].id + "_" + p.id);
+        const er = await sendWelcome({ email: u.email, brandKey: u.brand, products: [{ title: p.title, date: acc ? acc.exp : endOfDay(until.value) }], password: "" });
+        msg.textContent += er ? " Email NOT sent: " + er : " Welcome email sent ✓";
+      }
+    }
   } }, h("h2", {}, "Give access manually"), email, emailList(), pg, days,
     h("p", { class: "muted" }, "Or pick an exact end date from the calendar (this overrides the duration above):"), until,
+    h("label", { class: "muted" }, mailChk, " Send the customer an email (product, link, login)"),
     msg, h("button", { class: "btn" }, "Add access"));
 }
 
