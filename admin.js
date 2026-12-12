@@ -83,11 +83,10 @@ async function sendWelcome({ email, brandKey, products, password, bulk = false }
   const link = location.href.replace(/admin\.html.*$/, "");
   const pwText = password ? password + "  (this is your starting password; you can change it after logging in)"
     : `${DEFAULT_PASSWORD}  (starting password; if you already changed it, use your own)`;
-  const important = "IMPORTANT: our old system (access through Google Drive) will not be continued anymore. From now on, everything is on this website only.";
   const lines = [
     "Hello,",
-    bulk ? "Thank you. Your access is ready." : `Thank you for choosing ${b.name}. Your access is ready.`,
-    ...(bulk ? ["@@" + important] : []), "",
+    bulk ? `Hope you are having a great day. As you purchased the “${products[0].title}” subscription from us, it is our duty to let you know that we have updated our system and we are now operating everything from our website. §We will not follow our old system (access through Google Drive) anymore§. So from now on you have to visit our website to get any update regarding your subscription.`
+         : `Thank you for choosing ${b.name}. Your access is ready.`, "",
     ...(bulk ? [] : ["What you purchased:", ...products.map((p) => `• ${p.title} (access until ${fmt(p.date)})`), ""]),
     "How to get in:",
     `1. Open this link: ${link}`,
@@ -104,12 +103,11 @@ async function sendWelcome({ email, brandKey, products, password, bulk = false }
     ...PRODUCT_LIST.map((x) => "• " + x),
     ...(bulk ? [] : ["", b.name])
   ];
-  const message = lines.map((l) => l.replace(/^@@/, "")).join("\n");
+  const message = lines.join("\n").replace(/§/g, "");
   const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const html = '<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#111">' +
-    lines.map((l) => l.startsWith("@@")
-      ? `<div style="background:#fff3cd;border-left:4px solid #e0a800;padding:10px 12px;margin:6px 0;font-weight:bold">${esc(l.slice(2))}</div>`
-      : l === "" ? "<br>" : `<div>${esc(l).replace(/^( +)/, (m) => "&nbsp;".repeat(m.length))}</div>`).join("") + "</div>";
+    lines.map((l) => l === "" ? "<br>" : `<div>${esc(l).replace(/^( +)/, (m) => "&nbsp;".repeat(m.length))
+      .replace(/§([^§]*)§/g, '<span style="background:#fff3cd;font-weight:bold;padding:1px 3px">$1</span>')}</div>`).join("") + "</div>";
   try {
     const token = await auth.currentUser.getIdToken();
     const r = await fetch(MAIL.scriptUrl, {
