@@ -65,12 +65,12 @@ const emailList = () => h("datalist", { id: "customer-emails" }, users.map((u) =
 async function refresh() { await loadAll(); render(); }
 
 function render() {
-  const tabs = [["new", "New customer"], ["access", "Who has access"], ["grant", "Manual grant"], ["bulk", "Bulk add"], ["pages", "Product name"]];
+  const tabs = [["new", "New customer"], ["access", "Who has access"], ["grant", "Manual grant"], ["byprod", "Customers per product"], ["bulk", "Bulk add"], ["pages", "Product name"]];
   const pend = requests.filter((r) => r.status === "pending").length;
   const bar = h("div", { class: "tabs" }, tabs.map(([k, l]) =>
     h("button", { class: tab === k ? "on" : "", onclick: () => { tab = k; editing = null; render(); } },
       l + (k === "requests" && pend ? ` (${pend})` : ""))));
-  const view = { new: vNew, requests: vRequests, access: vAccess, grant: vGrant, bulk: vBulk, pages: vPages }[tab]();
+  const view = { new: vNew, requests: vRequests, access: vAccess, grant: vGrant, bulk: vBulk, byprod: vByProduct, pages: vPages }[tab]();
   app.replaceChildren(bar, view);
 }
 
@@ -278,6 +278,36 @@ function vBulk() {
     go, log);
 }
 
+
+/* ---- Customers per product ---- */
+function vByProduct() {
+  const now = new Date();
+  const known = new Set(pages.map((p) => p.id));
+  const groups = pages.map((p) => ({ id: p.id, title: p.title, rows: accessList.filter((a) => a.pageId === p.id) }));
+  const extra = accessList.filter((a) => !known.has(a.pageId));
+  if (extra.length) groups.push({ id: "?", title: "(deleted products)", rows: extra });
+  const total = new Set(accessList.filter((a) => a.exp > now).map((a) => a.uid)).size;
+  return h("div", { class: "card" },
+    h("h2", {}, "Customers per product"),
+    h("p", { class: "muted" }, `${total} customers have at least one active product right now. Click a product to see the emails.`),
+    groups.map((g) => {
+      const act = g.rows.filter((r) => r.exp > now), exp = g.rows.filter((r) => r.exp <= now);
+      const copyBtn = h("button", { type: "button", class: "btn sec sm", onclick: async (ev) => {
+        ev.preventDefault();
+        const t = act.map((r) => r.email).join("\n");
+        try { await navigator.clipboard.writeText(t); } catch {}
+        copyBtn.textContent = "Copied ✓"; setTimeout(() => (copyBtn.textContent = "Copy active emails"), 1500);
+      } }, "Copy active emails");
+      return h("details", { style: "border-top:1px solid #e5e7eb;padding:10px 0" },
+        h("summary", { style: "cursor:pointer;font-weight:600" }, `${g.title} — ${act.length} active` + (exp.length ? `, ${exp.length} expired` : "")),
+        g.rows.length ? h("div", {},
+          h("div", { style: "margin:8px 0" }, act.length ? copyBtn : null),
+          h("table", {}, h("tr", {}, h("th", {}, "Email"), h("th", {}, "Business"), h("th", {}, "Access until"), h("th", {}, "Status")),
+            [...act, ...exp].map((r) => { const st = status(r.exp); return h("tr", {}, h("td", {}, r.email), h("td", {}, brandOf(r.uid)), h("td", {}, fmt(r.exp)), h("td", {}, h("span", { class: "badge " + st.k }, st.t))); })))
+          : h("p", { class: "muted" }, "Nobody yet."));
+    }));
+}
+
 /* ---- Requests ---- */
 function vRequests() {
   const pending = requests.filter((r) => r.status === "pending");
@@ -343,24 +373,28 @@ function vGrant() {
   const until = h("input", { type: "date" });
   const msg = h("p", { class: "muted" });
   const mailChk = h("input", { type: "checkbox", checked: true });
+  const biz = h("select", {}, h("option", { value: "" }, "Customer's current business (no change)"),
+    Object.entries(BRANDS).map(([k, b]) => h("option", { value: k }, b.name)));
   return h("form", { class: "card form-grid", onsubmit: async (e) => {
     e.preventDefault(); msg.className = "err"; msg.textContent = "";
     const q = await F.getDocs(F.query(F.collection(db, "users"), F.where("email", "==", email.value.trim().toLowerCase())));
     if (q.empty) { msg.textContent = "No user with that email."; return; }
     const p = pages.find((x) => x.id === pg.value);
+    if (biz.value) await F.setDoc(F.doc(db, "users", q.docs[0].id), { brand: biz.value }, { merge: true });
     if (until.value) await setExpiry(q.docs[0].id, q.docs[0].data().email, p.id, p.title, endOfDay(until.value));
     else await grant(q.docs[0].id, q.docs[0].data().email, [{ pageId: p.id, title: p.title, days: +days.value }]);
     await loadAll(); msg.className = "okmsg"; msg.textContent = "Access added.";
     if (mailChk.checked) {
       if (!mailReady()) msg.textContent += " (Email not sent: email service is not set up yet.)";
       else {
-        const u = q.docs[0].data();
+        const u = { ...q.docs[0].data(), ...(biz.value ? { brand: biz.value } : {}) };
         const acc = accessList.find((x) => x.id === q.docs[0].id + "_" + p.id);
         const er = await sendWelcome({ email: u.email, brandKey: u.brand, products: [{ title: p.title, date: acc ? acc.exp : endOfDay(until.value) }], password: "" });
         msg.textContent += er ? " Email NOT sent: " + er : " Welcome email sent ✓";
       }
     }
-  } }, h("h2", {}, "Give access manually"), email, emailList(), pg, days,
+  } }, h("h2", {}, "Give access manually"), email, emailList(),
+    h("label", { class: "muted" }, "Which business is the customer buying from now?"), biz, pg, days,
     h("p", { class: "muted" }, "Or pick an exact end date from the calendar (this overrides the duration above):"), until,
     h("label", { class: "muted" }, mailChk, " Send the customer an email (product, link, login)"),
     msg, h("button", { class: "btn" }, "Add access"));
