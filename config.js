@@ -33,7 +33,7 @@ export const DEFAULT_PASSWORD = "123456";
 // Welcome emails are sent from your Google Workspace address through a small Google Apps Script.
 // Paste the "Web app URL" between the quotes after you deploy it. Leave empty = no emails sent.
 export const MAIL = {
-  scriptUrl: "https://script.google.com/macros/s/AKfycbwCOjDpvSH-eD0RVbs_0iI66lzd4Yef8ed1cLuWXsD5uNg65jJA1aqRnugW7gknpARW/exec"
+  scriptUrl: "https://script.google.com/macros/s/AKfycbyysBbjIv1PPIoekz2yeRw15GSOI2R9hQH7M0phVCktu-xIp-XbUbC1cxD_0bKLSKAyUA/exec"
 };
 
 // Shown at the end of every welcome email. Edit freely.
